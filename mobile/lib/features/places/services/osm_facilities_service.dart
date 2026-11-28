@@ -68,9 +68,10 @@ class OsmFacilitiesService {
     // If one Overpass server is empty or unavailable, try the next one.
     var receivedValidResponse = false;
     for (final endpoint in const [
+      // Private.coffee now operates the former Kumi instance.
+      'https://overpass.private.coffee/api/interpreter',
+      'https://lz4.overpass-api.de/api/interpreter',
       'https://overpass-api.de/api/interpreter',
-      'https://overpass.kumi.systems/api/interpreter',
-      'https://overpass.nchc.org.tw/api/interpreter',
     ]) {
       try {
         final response = await _dio.get<dynamic>(
@@ -141,9 +142,10 @@ class OsmFacilitiesService {
     var receivedValidResponse = false;
 
     for (final endpoint in const [
+      // Private.coffee now operates the former Kumi instance.
+      'https://overpass.private.coffee/api/interpreter',
+      'https://lz4.overpass-api.de/api/interpreter',
       'https://overpass-api.de/api/interpreter',
-      'https://overpass.kumi.systems/api/interpreter',
-      'https://overpass.nchc.org.tw/api/interpreter',
     ]) {
       try {
         final response = await _dio.get<dynamic>(
