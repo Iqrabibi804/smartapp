@@ -4,6 +4,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/theme/design_tokens.dart';
+import '../../../core/data/punjab_81_cities_data.dart';
 import '../models/place_model.dart';
 import '../services/places_providers.dart';
 import '../services/osm_facilities_service.dart';
@@ -108,17 +109,23 @@ class _CityFirstEssentialsFlowState extends ConsumerState<_CityFirstEssentialsFl
   double? userLng;
   String locationMessage = 'Location not requested yet';
 
-  static const cities = <(String, IconData, Color)>[
-    ('Attock', Icons.account_balance_rounded, Color(0xFF1B6A4A)),
-    ('Lahore', Icons.location_city_rounded, Color(0xFFB66B28)),
-    ('Rawalpindi', Icons.apartment_rounded, Color(0xFF4269A8)),
-    ('Islamabad', Icons.forest_rounded, Color(0xFF287F78)),
-    ('Multan', Icons.mosque_rounded, Color(0xFF9363A9)),
-    ('Sahiwal', Icons.agriculture_rounded, Color(0xFF688B42)),
-    ('Murree', Icons.landscape_rounded, Color(0xFF4C7E9A)),
-    ('Faisalabad', Icons.factory_rounded, Color(0xFF9A6A3A)),
-    ('Gujranwala', Icons.storefront_rounded, Color(0xFF7C657E)),
-  ];
+  static final cities = Punjab81CitiesData.allCities
+      .map((city) => (
+            city.name,
+            Icons.location_city_rounded,
+            const <Color>[
+              Color(0xFF1B6A4A),
+              Color(0xFFB66B28),
+              Color(0xFF4269A8),
+              Color(0xFF287F78),
+              Color(0xFF9363A9),
+              Color(0xFF688B42),
+              Color(0xFF4C7E9A),
+              Color(0xFF9A6A3A),
+              Color(0xFF7C657E),
+            ][city.name.length % 9],
+          ))
+      .toList(growable: false);
 
   @override
   void dispose() {
