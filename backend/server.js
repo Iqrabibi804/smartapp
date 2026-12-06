@@ -25,6 +25,7 @@ const emergencyRoutes = require('./routes/emergencyRoutes');
 const uploadRoutes = require('./routes/uploadRoutes');
 const directionsRoutes = require('./routes/directionsRoutes');
 const customListRoutes = require('./routes/customListRoutes');
+const legalRoutes = require('./routes/legalRoutes');
 const { notFound, errorHandler } = require('./middleware/errorHandler');
 
 const app = express();
@@ -59,6 +60,9 @@ app.use(
 );
 
 app.get('/api/health', (req, res) => res.json({ success: true, status: 'ok' }));
+// Public legal pages (privacy, terms, account deletion) for the Play listing.
+app.use('/legal', legalRoutes);
+
 app.use('/api/auth', authRoutes);
 app.use('/api/places', placeRoutes);
 app.use('/api/categories', categoryRoutes);

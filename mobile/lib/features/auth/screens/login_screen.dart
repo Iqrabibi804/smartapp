@@ -4,6 +4,8 @@ import '../../../core/services/api_client.dart';
 import '../../home/screens/home_screen.dart';
 import '../services/auth_providers.dart';
 import 'register_screen.dart';
+import '../../../core/constants/api_constants.dart';
+import '../../settings/widgets/terms_notice.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -219,7 +221,20 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                             Align(
                               alignment: Alignment.centerRight,
                               child: TextButton(
-                                onPressed: () {},
+                                onPressed: () => showDialog<void>(
+                                  context: context,
+                                  builder: (ctx) => AlertDialog(
+                                    title: const Text('Forgot your password?'),
+                                    content: Text(
+                                      ApiConstants.supportEmail.isEmpty
+                                          ? 'Automatic password reset is not available yet. Please contact support using the details on our Google Play page and we will help you regain access.'
+                                          : 'Automatic password reset is not available yet. Email ${ApiConstants.supportEmail} from your registered address and we will help you regain access.',
+                                    ),
+                                    actions: [
+                                      TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK')),
+                                    ],
+                                  ),
+                                ),
                                 child: const Text(
                                   'Forgot password?',
                                   style: TextStyle(color: Color(0xFF69F0AE)),
@@ -297,7 +312,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                       ),
                     ),
 
-                    const SizedBox(height: 32),
+                    const SizedBox(height: 12),
+                    const TermsNotice(action: 'logging in', color: Colors.white70),
+                    const SizedBox(height: 20),
 
                     // Bottom destination teaser
                     Center(

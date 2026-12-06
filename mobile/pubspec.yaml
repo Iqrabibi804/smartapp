@@ -41,6 +41,7 @@ flutter:
 
   assets:
     - assets/images/landmarks/
+    - assets/legal/
 
   fonts:
     - family: PlusJakartaSans

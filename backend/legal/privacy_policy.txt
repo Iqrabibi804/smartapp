@@ -1,0 +1,77 @@
+# Privacy Policy
+
+Last updated: 5 December 2026
+
+SmartMap Punjab ("the app", "we") is an independent tourism and navigation guide for Punjab, Pakistan. This policy explains what information the app uses, why, who else receives it, and how you can delete it. If anything is unclear, contact us at {{SUPPORT_EMAIL}}.
+
+## 1. You can use the app without an account
+
+Browsing cities, places, offline guides and the Essentials facility finder does not require an account. An account is only needed for features that save or share things under your name, such as reviews, saved places, trips and business listings.
+
+## 2. Information we collect
+
+If you create an account:
+
+- Name and email address.
+- Password. It is stored only as a salted hash (bcrypt). We cannot read it.
+- Optional details you choose to add: home city and travel interests.
+
+Content you create:
+
+- Reviews (star rating and text), saved places, custom lists and trips.
+- Business registrations you submit, including the details and any photos you choose to upload.
+
+Location:
+
+- The app asks for your device location only when you use a feature that needs it, such as "Near me" in Essentials, the map, or directions. You can refuse; the rest of the app keeps working.
+- We do not keep a history of your location on our servers.
+
+On your device:
+
+- Cached map and facility data so the app works offline, your language and theme choice, and a sign-in token kept in the device's secure storage.
+
+We do not collect your national ID (CNIC) number, contacts, or advertising identifiers, and the app contains no advertising.
+
+## 3. Who else receives data
+
+To provide map features, some information is sent to third-party services. Their own privacy policies apply to what they receive.
+
+- Google Maps Platform displays maps and may process your device location and IP address.
+- OpenStreetMap Overpass servers (public servers run by the OpenStreetMap community) receive the coordinates or city area you search so they can return nearby hospitals, pharmacies, fuel stations and similar places.
+- The public OSRM routing server receives the start and end coordinates of a route you request for directions.
+
+We do not sell your personal information.
+
+## 4. How we use information
+
+- To run your account and show your reviews, saved places and trips.
+- To show nearby places and directions.
+- To moderate reviews and listings and to keep the service safe, including security logs.
+
+## 5. Reviews and other public content
+
+Your name and review text are visible to other users when you post a review. Please do not include phone numbers, addresses or other private details in reviews. Other users can report content, and you can block users, as described in the Terms of Use.
+
+## 6. How long we keep data and how to delete it
+
+You can permanently delete your account inside the app: open Profile & settings, then Delete account, and confirm with your password. This removes your account, reviews, saved places, lists, trips and business listings. Places you submitted to the public directory stay but are no longer linked to you.
+
+If you cannot open the app, email {{SUPPORT_EMAIL}} from the address you registered with and ask for deletion. You can also use the Delete account page on our website.
+
+Security audit records of administrator actions may be kept for up to one year and are then removed automatically. Cached data stored on your device is removed when you uninstall the app.
+
+## 7. Security
+
+Connections to our servers use HTTPS. Passwords are hashed and the sign-in token is kept in secure storage. No system is perfectly secure, so please use a strong, unique password.
+
+## 8. Children
+
+The app is not directed to children under 13 and we do not knowingly collect their personal information. If you believe a child has created an account, contact us and we will delete it.
+
+## 9. Changes
+
+If we change this policy we will update the date above and, for significant changes, tell you in the app.
+
+## 10. Contact
+
+Questions or requests: {{SUPPORT_EMAIL}}

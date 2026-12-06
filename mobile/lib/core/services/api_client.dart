@@ -11,8 +11,12 @@ class ApiClient {
     _dio = Dio(
       BaseOptions(
         baseUrl: ApiConstants.baseUrl,
-        connectTimeout: const Duration(seconds: 3),
-        receiveTimeout: const Duration(seconds: 3),
+        // Mobile networks in Pakistan are often slow; 3 s made normal
+        // requests fail. Fail fast enough to stay responsive, slow enough
+        // to succeed on 3G.
+        connectTimeout: const Duration(seconds: 15),
+        receiveTimeout: const Duration(seconds: 30),
+        sendTimeout: const Duration(seconds: 30),
         headers: {'Content-Type': 'application/json'},
       ),
     );
@@ -53,10 +57,20 @@ class ApiClient {
 /// Normalizes Dio errors into a plain, user-presentable message so UI code
 /// doesn't need to know about DioException internals (spec section 57).
 String friendlyErrorMessage(Object error) {
+  if (!ApiConstants.isBackendConfigured) {
+    return 'Online accounts are not available in this version of the app. '
+        'You can still browse cities, places and offline guides.';
+  }
   if (error is DioException) {
     final data = error.response?.data;
     if (data is Map && data['message'] is String) {
       return data['message'] as String;
+    }
+    if (error.response?.statusCode == 401) {
+      return 'Please log in to continue.';
+    }
+    if (error.response?.statusCode == 429) {
+      return 'Too many attempts. Please wait a few minutes and try again.';
     }
     switch (error.type) {
       case DioExceptionType.connectionTimeout:

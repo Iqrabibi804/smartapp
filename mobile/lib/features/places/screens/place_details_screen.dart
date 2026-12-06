@@ -8,11 +8,21 @@ import '../../favorites/services/favorites_service.dart';
 import '../../reviews/models/review_model.dart';
 import '../../reviews/screens/write_review_screen.dart';
 import '../../reviews/services/reviews_service.dart';
+import '../../reviews/services/blocked_users_provider.dart';
+import '../../auth/services/auth_providers.dart';
 import '../models/place_model.dart';
 import '../services/places_providers.dart';
 import 'facility_finder_screen.dart';
 
 // ─── Top-level helpers (accessible from every class in this file) ────────────
+
+/// Backend places have 24-hex Mongo ids. Places that come from map data
+/// (e.g. "osm:node:123") or the offline bundle are not on the server, so they
+/// cannot be reviewed.
+bool _isDirectoryPlace(String id) => RegExp(r'^[a-fA-F0-9]{24}$').hasMatch(id);
+
+const _reviewsUnavailableNote =
+    'Reviews are available for places in the SmartMap directory. This place comes from map or offline data.';
 
 String _priceLabel(String priceRange) {
   switch (priceRange) {
@@ -182,240 +192,6 @@ class _PlaceDetailsContent extends ConsumerWidget {
                   _PaymentMethodsRow(place: place),
                 ],
 
-                // ── 🎙️ Urdu Audio Guide Narration Player ──────────────────────
-                if (place.audioGuideUrdu != null && place.audioGuideUrdu!.isNotEmpty) ...[
-                  const SizedBox(height: 16),
-                  _AudioGuidePlayer(narration: place.audioGuideUrdu!, placeName: place.name),
-                ],
-
-                const SizedBox(height: 16),
-                _TravelRealityCard(place: place),
-
-                const SizedBox(height: 24),
-                const Text('Information',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-                const SizedBox(height: 8),
-                _InfoRow(icon: Icons.location_on_outlined, text: place.address),
-                if (place.phone != null)
-                  InkWell(
-                    onTap: () => _launchUrl(context, 'tel:${place.phone!}'),
-                    child: _InfoRow(icon: Icons.phone_outlined, text: place.phone!),
-                  ),
-                if (place.website != null)
-                  InkWell(
-                    onTap: () => _launchUrl(context, place.website!),
-                    child: _InfoRow(icon: Icons.language, text: place.website!),
-                  ),
-                if (place.openingHours.isNotEmpty)
-                  _InfoRow(
-                    icon: Icons.access_time,
-                    text: place.openingHours.entries.map((e) => '${e.key}: ${e.value}').join('\n'),
-                  ),
-                if (place.facilities.isNotEmpty) ...[
-                  const SizedBox(height: 20),
-                  const Text('Facilities',
-                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: place.facilities
-                        .map((f) => Chip(label: Text(f), backgroundColor: AppColors.background))
-                        .toList(),
-                  ),
-                ],
-
-                // ── 🛡️ FEATURE 1: Female & Family Safety Shield ───────────────
-                const SizedBox(height: 20),
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [Color(0xFFFDF2F8), Colors.white],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFFF472B6).withValues(alpha: 0.4)),
-                    boxShadow: [
-                      BoxShadow(
-                        color: const Color(0xFFF472B6).withValues(alpha: 0.08),
-                        blurRadius: 10,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(8),
-                            decoration: const BoxDecoration(
-                              color: Color(0xFFEC4899),
-                              shape: BoxShape.circle,
-                            ),
-                            child: const Icon(Icons.shield_outlined, color: Colors.white, size: 18),
-                          ),
-                          const SizedBox(width: 10),
-                          const Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'خواتین اور فیملی سیفٹی تصدیق',
-                                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Color(0xFF831843)),
-                                ),
-                                Text(
-                                  'Female & Family Safety Audit (TDCP Verified)',
-                                  style: TextStyle(fontSize: 11, color: Color(0xFF9D174D)),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF10B981),
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            child: const Row(
-                              children: [
-                                Icon(Icons.check_circle, color: Colors.white, size: 12),
-                                SizedBox(width: 4),
-                                Text('98% Safe', style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold)),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      const Divider(height: 1, color: Color(0xFFFCE7F3)),
-                      const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _safetyTag(
-                              icon: Icons.wc,
-                              title: 'خواتین واش روم',
-                              status: 'صاف اور محفوظ',
-                              isYes: true,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: _safetyTag(
-                              icon: Icons.nightlife,
-                              title: 'رات 8 بجے کے بعد',
-                              status: 'فیملی ماحول',
-                              isYes: true,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _safetyTag(
-                              icon: Icons.verified_user,
-                              title: 'لیڈی ٹریولر تصدیق',
-                              status: '320+ خواتین کی رائے',
-                              isYes: true,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: _safetyTag(
-                              icon: Icons.local_police,
-                              title: 'ٹورسٹ پولیس گشت',
-                              status: '24/7 فعال (1421)',
-                              isYes: true,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-
-                // ── 💰 FEATURE 2: آج کا ریٹ (Anti-Scam Live Fair Price) ─────────
-                const SizedBox(height: 16),
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFFFBEB),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFFF59E0B).withValues(alpha: 0.5)),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(8),
-                            decoration: const BoxDecoration(
-                              color: Color(0xFFD97706),
-                              shape: BoxShape.circle,
-                            ),
-                            child: const Icon(Icons.price_check, color: Colors.white, size: 18),
-                          ),
-                          const SizedBox(width: 10),
-                          const Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'آج کا منصفانہ ریٹ (No Overcharging)',
-                                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Color(0xFF92400E)),
-                                ),
-                                Text(
-                                  'Daily crowdsourced rates verified by local guides',
-                                  style: TextStyle(fontSize: 11, color: Color(0xFFB45309)),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFD97706),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: const Text('Live Today', style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold)),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Column(
-                          children: [
-                            _rateItem('سرکاری ٹکٹ / داخلہ فیس:', 'Rs. 50 - 100 فی کس (بچے مفت)'),
-                            const Divider(height: 12),
-                            _rateItem('گاڑی کی محفوظ پارکنگ:', 'Rs. 50 - 100 (کوئی زیادہ نہ دے)'),
-                            const Divider(height: 12),
-                            _rateItem('لوکل گائیڈ فیس:', 'Rs. 500 - 800 (مقررہ سرکاری شرح)'),
-                            const Divider(height: 12),
-                            _rateItem('قریبی ہوٹل کا مناسب کمرہ:', 'Rs. 3,500 - 6,000 / رات'),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      const Text(
-                        '⚠️ نوٹ: اگر کوئی زائد پیسے طلب کرے تو پنجاب سٹیزن پورٹل یا 1787 پر فورا رپورٹ کریں۔',
-                        style: TextStyle(fontSize: 11, color: Color(0xFFB45309), fontWeight: FontWeight.w600),
-                      ),
-                    ],
-                  ),
-                ),
-
                 // ── 🚐 FEATURE 5: لوکل وین اور چنگچی کنکشن (Local Transport Routes) ──
                 const SizedBox(height: 16),
                 Container(
@@ -466,62 +242,6 @@ class _PlaceDetailsContent extends ConsumerWidget {
                   ),
                 ),
 
-                // ── 🌿 FEATURE 7: گرین ٹورسٹ اسکور (Responsible Clean Tourist) ──
-                const SizedBox(height: 16),
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [Color(0xFF0F172A), Color(0xFF1E293B)],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          const Icon(Icons.eco, color: Color(0xFF10B981), size: 22),
-                          const SizedBox(width: 8),
-                          const Expanded(
-                            child: Text(
-                              'گرین ٹورسٹ مہم (Clean Punjab Initiative)',
-                              style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
-                            ),
-                          ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF10B981),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: const Text('+50 Points', style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold)),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      const Text(
-                        'کوڑا کرکٹ ڈسٹ بن میں ڈالیں، تصویر اپلوڈ کر کے گرین کوائنز حاصل کریں اور اگلی ٹرپ کے ہوٹل پر رعایت پائیں!',
-                        style: TextStyle(color: Colors.white70, fontSize: 12, height: 1.4),
-                      ),
-                      const SizedBox(height: 12),
-                      ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF10B981),
-                          foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                          minimumSize: const Size(double.infinity, 38),
-                        ),
-                        onPressed: () => _showCleanlinessPhotoDialog(context, place.name),
-                        icon: const Icon(Icons.camera_alt, size: 16),
-                        label: const Text('صفائی کی تصویر بھیجیں اور انعام جیتیں', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                      ),
-                    ],
-                  ),
-                ),
-
                 if (place.description.isNotEmpty) ...[
                   const SizedBox(height: 20),
                   const Text('Description',
@@ -536,6 +256,10 @@ class _PlaceDetailsContent extends ConsumerWidget {
                     const Text('Reviews', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
                     TextButton.icon(
                       onPressed: () async {
+                        if (!_isDirectoryPlace(place.id)) {
+                          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text(_reviewsUnavailableNote)));
+                          return;
+                        }
                         final posted = await Navigator.of(context).push<bool>(
                           MaterialPageRoute(
                             builder: (_) => WriteReviewScreen(placeId: place.id, placeName: place.name),
@@ -546,15 +270,18 @@ class _PlaceDetailsContent extends ConsumerWidget {
                           ref.invalidate(placeDetailsProvider(place.id));
                         }
                       },
-                      icon: const Icon(Icons.verified, size: 16, color: Color(0xFF059669)),
-                      label: const Text('تصدیق شدہ ریویو لکھیں', style: TextStyle(fontWeight: FontWeight.bold)),
+                      icon: const Icon(Icons.rate_review_outlined, size: 16),
+                      label: const Text('Write a review', style: TextStyle(fontWeight: FontWeight.bold)),
                     ),
                   ],
                 ),
                 const SizedBox(height: 8),
                 reviewsAsync.when(
                   data: (reviews) {
-                    if (reviews.isEmpty) {
+                    final visible = ref
+                        .watch(blockedUsersProvider)
+                        .hideBlocked(reviews, (r) => r.userId);
+                    if (visible.isEmpty) {
                       return Container(
                         width: double.infinity,
                         padding: const EdgeInsets.all(16),
@@ -562,23 +289,37 @@ class _PlaceDetailsContent extends ConsumerWidget {
                           color: AppColors.background,
                           borderRadius: BorderRadius.circular(12),
                         ),
-                        child: const Text(
-                          'Be the first to review this place.',
-                          style: TextStyle(color: AppColors.textSecondary),
+                        child: Text(
+                          reviews.isNotEmpty
+                              ? 'All reviews here are from users you blocked.'
+                              : _isDirectoryPlace(place.id)
+                                  ? 'Be the first to review this place.'
+                                  : _reviewsUnavailableNote,
+                          style: const TextStyle(color: AppColors.textSecondary),
                         ),
                       );
                     }
                     return Column(
-                      children: reviews.map((r) => _ReviewTile(review: r)).toList(),
+                      children: visible.map((r) => _ReviewTile(review: r)).toList(),
                     );
                   },
                   loading: () => const Padding(
                     padding: EdgeInsets.symmetric(vertical: 16),
                     child: Center(child: CircularProgressIndicator()),
                   ),
-                  error: (_, __) => const Text(
-                    'Could not load reviews.',
-                    style: TextStyle(color: AppColors.textSecondary),
+                  error: (_, __) => Row(
+                    children: [
+                      const Expanded(
+                        child: Text(
+                          'Could not load reviews. Check your connection and try again.',
+                          style: TextStyle(color: AppColors.textSecondary),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () => ref.invalidate(placeReviewsProvider(place.id)),
+                        child: const Text('Retry'),
+                      ),
+                    ],
                   ),
                 ),
                 if (related.isNotEmpty) ...[
@@ -607,12 +348,65 @@ class _PlaceDetailsContent extends ConsumerWidget {
 
 // ─── Review Tile ─────────────────────────────────────────────────────────────
 
-class _ReviewTile extends StatelessWidget {
+class _ReviewTile extends ConsumerWidget {
   final ReviewModel review;
   const _ReviewTile({required this.review});
 
+  Future<void> _report(BuildContext context, WidgetRef ref) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Report this review?'),
+        content: const Text(
+          'Report reviews that are abusive, fake, spam or contain private information. A moderator will check it.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Report')),
+        ],
+      ),
+    );
+    if (ok != true || !context.mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await ref.read(reviewsServiceProvider).report(review.id);
+      ref.invalidate(placeReviewsProvider);
+      messenger.showSnackBar(const SnackBar(
+        content: Text('Thanks. The review was reported and will be checked by a moderator.'),
+      ));
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(friendlyErrorMessage(e))));
+    }
+  }
+
+  Future<void> _block(BuildContext context, WidgetRef ref) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Block ${review.userName}?'),
+        content: const Text(
+          'You will no longer see their reviews. You can unblock them any time in Profile & settings > Blocked users.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Block')),
+        ],
+      ),
+    );
+    if (ok != true || !context.mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final notifier = ref.read(blockedUsersProvider.notifier);
+    await notifier.block(review.userId, review.userName);
+    messenger.showSnackBar(SnackBar(
+      content: Text('${review.userName} is blocked.'),
+      action: SnackBarAction(label: 'Undo', onPressed: () => notifier.unblock(review.userId)),
+    ));
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final me = ref.watch(authControllerProvider).value?.id;
+    final isMine = me != null && me == review.userId;
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(12),
@@ -638,15 +432,30 @@ class _ReviewTile extends StatelessWidget {
               Expanded(
                 child: Text(review.userName, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
               ),
-              Row(
-                children: List.generate(5, (i) {
-                  return Icon(
-                    i < review.rating.round() ? Icons.star : Icons.star_border,
-                    size: 13,
-                    color: Colors.amber,
-                  );
-                }),
+              Semantics(
+                label: '${review.rating.round()} out of 5 stars',
+                child: ExcludeSemantics(
+                  child: Row(
+                    children: List.generate(5, (i) {
+                      return Icon(
+                        i < review.rating.round() ? Icons.star : Icons.star_border,
+                        size: 13,
+                        color: Colors.amber,
+                      );
+                    }),
+                  ),
+                ),
               ),
+              if (!isMine)
+                PopupMenuButton<String>(
+                  tooltip: 'More options',
+                  icon: const Icon(Icons.more_vert, size: 20),
+                  onSelected: (v) => v == 'report' ? _report(context, ref) : _block(context, ref),
+                  itemBuilder: (_) => [
+                    const PopupMenuItem(value: 'report', child: Text('Report review')),
+                    PopupMenuItem(value: 'block', child: Text('Block ${review.userName}')),
+                  ],
+                ),
             ],
           ),
           if (review.comment.isNotEmpty) ...[
@@ -686,7 +495,7 @@ Future<void> _shareLocationWhatsApp(BuildContext context, PlaceModel place) asyn
   } else {
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('WhatsApp install nahi hai!')),
+        const SnackBar(content: Text('WhatsApp is not installed on this device.')),
       );
     }
   }
@@ -741,11 +550,17 @@ class _ActionsRow extends ConsumerWidget {
       (
         Icons.rate_review_outlined,
         'Review',
-        () => Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (_) => WriteReviewScreen(placeId: place.id, placeName: place.name),
-          ),
-        ),
+        () {
+          if (!_isDirectoryPlace(place.id)) {
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text(_reviewsUnavailableNote)));
+            return;
+          }
+          Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => WriteReviewScreen(placeId: place.id, placeName: place.name),
+            ),
+          );
+        },
       ),
     ];
 
@@ -879,54 +694,9 @@ class _RelatedCard extends StatelessWidget {
 
 // ─── Female Safety Tag Widget ────────────────────────────────────────────────
 
-Widget _safetyTag({
-  required IconData icon,
-  required String title,
-  required String status,
-  required bool isYes,
-}) {
-  return Container(
-    padding: const EdgeInsets.all(8),
-    decoration: BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(10),
-      border: Border.all(color: const Color(0xFFFCE7F3)),
-    ),
-    child: Row(
-      children: [
-        Icon(icon, size: 16, color: const Color(0xFFEC4899)),
-        const SizedBox(width: 6),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11, color: Color(0xFF831843)),
-              ),
-              Text(
-                status,
-                style: const TextStyle(fontSize: 10, color: Color(0xFF059669), fontWeight: FontWeight.w600),
-              ),
-            ],
-          ),
-        ),
-      ],
-    ),
-  );
-}
 
 // ─── Anti-Scam Rate Item Widget ──────────────────────────────────────────────
 
-Widget _rateItem(String label, String value) {
-  return Row(
-    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-    children: [
-      Text(label, style: const TextStyle(fontSize: 12, color: Color(0xFF78350F), fontWeight: FontWeight.w500)),
-      Text(value, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF92400E))),
-    ],
-  );
-}
 
 // ─── Local Transit Step Widget ───────────────────────────────────────────────
 
@@ -960,209 +730,6 @@ Widget _transitStep(String stepNumber, String text) {
 
 // ─── Cleanliness Photo Upload Dialog (Green Tourist Initiative) ─────────────
 
-void _showCleanlinessPhotoDialog(BuildContext context, String placeName) {
-  bool photoTaken = false;
-
-  showModalBottomSheet(
-    context: context,
-    isScrollControlled: true,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-    ),
-    builder: (ctx) {
-      return StatefulBuilder(
-        builder: (context, setModalState) {
-          return Padding(
-            padding: const EdgeInsets.fromLTRB(20, 20, 20, 30),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Row(
-                      children: [
-                        Icon(Icons.eco, color: Color(0xFF10B981), size: 22),
-                        SizedBox(width: 8),
-                        Text(
-                          'صفائی کی تصویر اور انعام',
-                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-                        ),
-                      ],
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF10B981).withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: const Text('+50 Green Coins', style: TextStyle(color: Color(0xFF059669), fontWeight: FontWeight.bold, fontSize: 11)),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                const Text(
-                  'کوڑا دان استعمال کرنے کی تصویر کھینچیں یا اپلوڈ کریں۔ ہماری AI تصویر کی تصدیق کر کے آپ کے اکاؤنٹ میں 50 پوائنٹس شامل کر دے گی۔',
-                  style: TextStyle(fontSize: 12, color: Color(0xFF64748B), height: 1.4),
-                ),
-                const SizedBox(height: 16),
-
-                if (!photoTaken) ...[
-                  Container(
-                    height: 140,
-                    width: double.infinity,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF1F5F9),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: const Color(0xFFCBD5E1)),
-                    ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Icon(Icons.camera_alt_outlined, size: 40, color: Color(0xFF64748B)),
-                        const SizedBox(height: 8),
-                        const Text('ابھی تک کوئی تصویر منسلک نہیں کی گئی', style: TextStyle(fontSize: 12, color: Color(0xFF64748B))),
-                        const SizedBox(height: 12),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            ElevatedButton.icon(
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: const Color(0xFF0F172A),
-                                foregroundColor: Colors.white,
-                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                              ),
-                              onPressed: () {
-                                setModalState(() => photoTaken = true);
-                              },
-                              icon: const Icon(Icons.camera, size: 16),
-                              label: const Text('کیمرہ کھولیں', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
-                            ),
-                            const SizedBox(width: 8),
-                            OutlinedButton.icon(
-                              style: OutlinedButton.styleFrom(
-                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                              ),
-                              onPressed: () {
-                                setModalState(() => photoTaken = true);
-                              },
-                              icon: const Icon(Icons.photo_library, size: 16),
-                              label: const Text('گیلری', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ] else ...[
-                  // Captured Photo Preview with Geotag Stamp
-                  Container(
-                    height: 160,
-                    width: double.infinity,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF0F172A),
-                      borderRadius: BorderRadius.circular(14),
-                      image: const DecorationImage(
-                        image: NetworkImage('https://images.unsplash.com/photo-1530587191325-3db32d826c18?auto=format&fit=crop&w=600&q=80'),
-                        fit: BoxFit.cover,
-                      ),
-                    ),
-                    child: Stack(
-                      children: [
-                        Container(
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(14),
-                            gradient: const LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: [Colors.transparent, Colors.black87],
-                            ),
-                          ),
-                        ),
-                        Positioned(
-                          bottom: 10,
-                          left: 12,
-                          right: 12,
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      const Icon(Icons.location_on, color: Color(0xFF10B981), size: 14),
-                                      const SizedBox(width: 4),
-                                      Text(
-                                        placeName,
-                                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 11),
-                                      ),
-                                    ],
-                                  ),
-                                  const Text('📍 TDCP Clean Geotag Verified', style: TextStyle(color: Colors.white70, fontSize: 9)),
-                                ],
-                              ),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFF10B981),
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: const Row(
-                                  children: [
-                                    Icon(Icons.check, size: 12, color: Colors.white),
-                                    SizedBox(width: 2),
-                                    Text('AI Pass', style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold)),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-
-                const SizedBox(height: 18),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: photoTaken ? const Color(0xFF10B981) : const Color(0xFFCBD5E1),
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                    ),
-                    onPressed: !photoTaken
-                        ? null
-                        : () {
-                            Navigator.pop(ctx);
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('🎉 مبارک ہو! آپ کی صفائی کی تصویر کی تصدیق ہو گئی، اور 50 گرین کوائنز آپ کے والٹ میں جمع ہو گئے! 🌿'),
-                                backgroundColor: Color(0xFF059669),
-                                duration: Duration(seconds: 4),
-                              ),
-                            );
-                          },
-                    icon: const Icon(Icons.cloud_upload_outlined, size: 18),
-                    label: Text(
-                      photoTaken ? 'تصویر جمع کروائیں اور 50 کوائنز لیں' : 'پہلے تصویر کھینچیں یا اپلوڈ کریں',
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          );
-        },
-      );
-    },
-  );
-}
 
 // ─── Payment Methods Row ─────────────────────────────────────────────────────
 
@@ -1406,116 +973,7 @@ class _PaymentMethodsRow extends StatelessWidget {
 
 // ─── Audio Guide Player Widget ───────────────────────────────────────────────
 
-class _AudioGuidePlayer extends StatefulWidget {
-  final String narration;
-  final String placeName;
-  const _AudioGuidePlayer({required this.narration, required this.placeName});
 
-  @override
-  State<_AudioGuidePlayer> createState() => _AudioGuidePlayerState();
-}
-
-class _AudioGuidePlayerState extends State<_AudioGuidePlayer> {
-  bool _isPlaying = false;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [Color(0xFF0F172A), Color(0xFF1E293B)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.15),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF10B981).withValues(alpha: 0.2),
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(Icons.headphones, color: Color(0xFF10B981), size: 20),
-              ),
-              const SizedBox(width: 10),
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'اردو آڈیو گائیڈ (Self-Guided Audio)',
-                      style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
-                    ),
-                    Text(
-                      'Listen to the authentic local story in Urdu without paying a human guide',
-                      style: TextStyle(color: Colors.white70, fontSize: 10),
-                    ),
-                  ],
-                ),
-              ),
-              IconButton.filled(
-                style: IconButton.styleFrom(
-                  backgroundColor: _isPlaying ? const Color(0xFFEF4444) : const Color(0xFF10B981),
-                ),
-                icon: Icon(_isPlaying ? Icons.pause : Icons.play_arrow, color: Colors.white),
-                onPressed: () {
-                  setState(() => _isPlaying = !_isPlaying);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(_isPlaying
-                          ? '🔊 آڈیو گائیڈ چل رہی ہے: ${widget.placeName}'
-                          : '⏸️ آڈیو گائیڈ روک دی گئی'),
-                      duration: const Duration(seconds: 2),
-                    ),
-                  );
-                },
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: Colors.white12),
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(
-                  _isPlaying ? Icons.graphic_eq : Icons.volume_up_outlined,
-                  size: 16,
-                  color: const Color(0xFF10B981),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    widget.narration,
-                    style: const TextStyle(color: Colors.white, fontSize: 12, height: 1.4),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
 
 // ─── Travel Reality Check Card ───────────────────────────────────────────────
 

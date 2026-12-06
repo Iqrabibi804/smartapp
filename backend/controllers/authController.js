@@ -2,6 +2,7 @@ const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 const asyncHandler = require('../utils/asyncHandler');
 const { ApiError } = require('../middleware/errorHandler');
+const { deleteUserData } = require('../services/accountDeletion');
 
 function signToken(userId) {
   return jwt.sign({ id: userId }, process.env.JWT_SECRET, {
@@ -57,4 +58,25 @@ const getMe = asyncHandler(async (req, res) => {
   res.json({ success: true, user: req.user });
 });
 
-module.exports = { register, login, getMe };
+// DELETE /api/auth/me  (requires `protect`)
+// Permanently deletes the signed-in account and its personal data. The
+// password is required so a stolen/unattended session cannot erase an account.
+const deleteMe = asyncHandler(async (req, res) => {
+  const { password } = req.body || {};
+  if (typeof password !== 'string' || password.length === 0) {
+    throw new ApiError(400, 'Please enter your password to delete your account.');
+  }
+
+  const user = await User.findById(req.user._id).select('+passwordHash');
+  if (!user) {
+    throw new ApiError(404, 'Account not found.');
+  }
+  if (!(await user.comparePassword(password))) {
+    throw new ApiError(401, 'Incorrect password. Your account was not deleted.');
+  }
+
+  await deleteUserData(user._id);
+  res.json({ success: true, message: 'Your account and personal data have been deleted.' });
+});
+
+module.exports = { register, login, getMe, deleteMe };

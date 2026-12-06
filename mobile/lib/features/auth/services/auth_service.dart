@@ -51,5 +51,12 @@ class AuthService {
     return UserModel.fromJson(response.data['user'] as Map<String, dynamic>);
   }
 
+  /// Permanently deletes the signed-in account on the server (password is
+  /// re-checked there), then forgets the local token.
+  Future<void> deleteAccount({required String password}) async {
+    await _apiClient.dio.delete(ApiConstants.me, data: {'password': password});
+    await _apiClient.clearToken();
+  }
+
   Future<void> logout() => _apiClient.clearToken();
 }

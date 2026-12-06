@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:geolocator/geolocator.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/theme/design_tokens.dart';
 import '../../../core/data/punjab_81_cities_data.dart';
 import '../models/place_model.dart';
 import '../services/places_providers.dart';
+import '../../../core/widgets/skeleton.dart';
 import '../services/osm_facilities_service.dart';
+import '../services/facility_search_result.dart';
+import '../services/geolocator_gateway.dart';
+import '../services/location_outcome.dart';
 import 'place_details_screen.dart';
 import 'police_directory_screen.dart';
 
@@ -100,14 +103,21 @@ class _CityFirstEssentialsFlowState extends ConsumerState<_CityFirstEssentialsFl
   String? city;
   final citySearch = TextEditingController();
   final osmService = OsmFacilitiesService();
-  List<PlaceModel> livePlaces = const [];
-  String? cityLoadError;
-  bool cityFallbackForNearby = false;
+  final LocationGateway locationGateway = const GeolocatorGateway();
+
+  /// City results and GPS results are stored separately and never merged.
+  FacilitySearchScope scope = FacilitySearchScope.city;
+  FacilitySearchResult? cityResult;
+  FacilitySearchResult? nearbyResult;
+  LocationOutcome? locationOutcome;
   bool loadingCity = false;
-  bool locationAvailable = false;
+  bool loadingNearby = false;
   double? userLat;
   double? userLng;
-  String locationMessage = 'Location not requested yet';
+  static const nearbyRadiusKm = 80.0;
+
+  /// Incremented whenever the selection changes so late responses are ignored.
+  int _requestToken = 0;
 
   static final cities = Punjab81CitiesData.allCities
       .map((city) => (
@@ -162,7 +172,7 @@ class _CityFirstEssentialsFlowState extends ConsumerState<_CityFirstEssentialsFl
             final active = type.cacheKey == selected.cacheKey;
             return ChoiceChip(
               selected: active,
-              onSelected: (_) => setState(() { selected = type; city = null; livePlaces = const []; loadingCity = false; }),
+              onSelected: (_) => setState(() { selected = type; city = null; _resetResults(); }),
               avatar: Icon(type.icon, size: 16, color: active ? Colors.white : AppTokens.emerald),
               label: Text(type.label),
               labelStyle: TextStyle(fontSize: 12, color: active ? Colors.white : null),
@@ -178,114 +188,100 @@ class _CityFirstEssentialsFlowState extends ConsumerState<_CityFirstEssentialsFl
               // That request may be slow or fail while free OSM data is still usable.
               ? cityPicker(asyncPlaces.valueOrNull ?? const <PlaceModel>[], surface, border)
               : loadingCity
-                  ? const Center(child: CircularProgressIndicator())
-                  : cityResults(livePlaces, surface, border),
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                          child: Text(
+                            'Loading ${selected.label.toLowerCase()} in ${city ?? ''}…',
+                            style: const TextStyle(fontSize: 13, color: AppTokens.textSecondary),
+                          ),
+                        ),
+                        Expanded(child: SkeletonList(semanticsLabel: 'Loading ${selected.label.toLowerCase()}')),
+                      ],
+                    )
+                  : cityResults(surface, border),
         ),
       ]),
     );
   }
 
+  void _resetResults() {
+    _requestToken++;
+    scope = FacilitySearchScope.city;
+    cityResult = null;
+    nearbyResult = null;
+    locationOutcome = null;
+    userLat = null;
+    userLng = null;
+    loadingCity = false;
+    loadingNearby = false;
+  }
+
+  /// Loads facilities inside the selected city's own search area.
+  /// GPS is not touched here: the user's physical location is irrelevant to
+  /// which city they chose to explore.
   Future<void> selectCity(String selectedCity) async {
     setState(() {
+      _resetResults();
       city = selectedCity;
       loadingCity = true;
-      livePlaces = const [];
-      cityLoadError = null;
-      cityFallbackForNearby = false;
-      locationAvailable = false;
-      userLat = null;
-      userLng = null;
-      locationMessage = 'Finding nearby facilities…';
     });
-    try {
-      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
-      if (serviceEnabled) {
-        var permission = await Geolocator.checkPermission();
-        if (permission == LocationPermission.denied) {
-          permission = await Geolocator.requestPermission();
-        }
-        if (permission == LocationPermission.whileInUse ||
-            permission == LocationPermission.always) {
-          final position = await Geolocator.getCurrentPosition(
-            locationSettings: const LocationSettings(accuracy: LocationAccuracy.medium, timeLimit: Duration(seconds: 15)),
-          );
-          // Search around the user's actual GPS point even when the selected
-          // directory city is nearby but outside the old 45 km city-center gate.
-          userLat = position.latitude;
-          userLng = position.longitude;
-          locationAvailable = true;
-          locationMessage = 'Nearby places within 80 km · sorted closest-first from your current location';
-        } else {
-          locationMessage = 'Location permission unavailable · showing city map data';
-        }
-      } else {
-        locationMessage = 'Location services are off · showing city map data';
-      }
-    } catch (_) {
-      locationMessage = 'Could not get GPS location · showing city map data';
-    }
-
-    List<PlaceModel> fetched = const [];
-    String? fetchError;
-    var usedCityFallback = false;
-    if (locationAvailable && userLat != null && userLng != null) {
-      try {
-        fetched = await osmService.fetchNearby(
-          userLat!,
-          userLng!,
-          selected.label,
-          radiusKm: 80,
-        );
-      } catch (_) {
-        // A failed radius request should not prevent the selected city from
-        // being searched as a second chance.
-      }
-      if (fetched.isEmpty) {
-        try {
-          fetched = await osmService.fetchCity(selectedCity, selected.label);
-          usedCityFallback = fetched.isNotEmpty;
-        } catch (_) {
-          fetchError = 'Nearby and selected-city map data could not be reached. Check your internet connection and try again.';
-        }
-      }
-    } else {
-      try {
-        fetched = await osmService.fetchCity(selectedCity, selected.label);
-      } catch (_) {
-        fetchError = 'Live map data could not be reached. Check your internet connection and try again.';
-      }
-    }
-    if (!mounted) return;
-    if (locationAvailable && userLat != null && userLng != null) {
-      // fetchNearby/fetchCity may return const [] for empty results.
-      // Copy before sorting because const lists are immutable on Flutter Web.
-      fetched = List<PlaceModel>.of(fetched);
-      fetched.sort((a, b) => OsmFacilitiesService.distanceKm(userLat!, userLng!, a.latitude, a.longitude)
-          .compareTo(OsmFacilitiesService.distanceKm(userLat!, userLng!, b.latitude, b.longitude)));
-    }
+    final token = _requestToken;
+    final result = await osmService.searchCity(selectedCity, selected.label);
+    if (!mounted || token != _requestToken) return;
     setState(() {
-      livePlaces = fetched;
-      cityLoadError = fetchError;
-      cityFallbackForNearby = usedCityFallback;
-      if (usedCityFallback) {
-        locationMessage = 'No nearby records returned · showing selected-city results for $selectedCity';
-      }
+      cityResult = result;
       loadingCity = false;
     });
   }
 
-  (double, double) cityCenter(String city) => switch (city) {
-    'Attock' => (33.7667, 72.3592),
-    'Lahore' => (31.5204, 74.3587),
-    'Rawalpindi' => (33.5651, 73.0169),
-    'Islamabad' => (33.6844, 73.0479),
-    'Multan' => (30.1575, 71.5249),
-    'Sahiwal' => (30.6682, 73.1114),
-    'Murree' => (33.9070, 73.3943),
-    'Faisalabad' => (31.4504, 73.1350),
-    'Gujranwala' => (32.1877, 74.1945),
-    _ => (0, 0),
-  };
+  Future<void> retryCity() {
+    final name = city;
+    return name == null ? Future.value() : selectCity(name);
+  }
+
+  void showCityScope() => setState(() => scope = FacilitySearchScope.city);
+
+  /// Switches to GPS results. Already-loaded results are reused; failed or
+  /// missing ones are (re)requested.
+  Future<void> showNearbyScope() async {
+    setState(() => scope = FacilitySearchScope.nearby);
+    final loaded = nearbyResult != null && !nearbyResult!.isFailure;
+    if (!loaded && !loadingNearby) await loadNearby();
+  }
+
+  Future<void> loadNearby() async {
+    final token = _requestToken;
+    final type = selected;
+    setState(() {
+      loadingNearby = true;
+      nearbyResult = null;
+      locationOutcome = null;
+    });
+    final location = await resolveUserLocation(locationGateway);
+    if (!mounted || token != _requestToken) return;
+    if (!location.isGranted) {
+      setState(() {
+        locationOutcome = location;
+        loadingNearby = false;
+      });
+      return;
+    }
+    final lat = location.latitude!, lng = location.longitude!;
+    setState(() {
+      userLat = lat;
+      userLng = lng;
+      locationOutcome = location;
+    });
+    final result = await osmService.searchNearby(lat, lng, type.label, radiusKm: nearbyRadiusKm);
+    if (!mounted || token != _requestToken) return;
+    setState(() {
+      nearbyResult = result;
+      loadingNearby = false;
+    });
+  }
 
   Widget cityPicker(List<PlaceModel> all, Color surface, Color border) {
     final shown = cities.where((c) => c.$1.toLowerCase().contains(citySearch.text.trim().toLowerCase())).toList();
@@ -336,37 +332,185 @@ class _CityFirstEssentialsFlowState extends ConsumerState<_CityFirstEssentialsFl
         },
       ),
       const SizedBox(height: 12),
-      const Text('Counts reflect entries currently available in the directory.', style: TextStyle(fontSize: 11, color: AppTokens.textSecondary)),
+      const Text('Place data © OpenStreetMap contributors. Coverage varies from city to city.', style: TextStyle(fontSize: 12, color: AppTokens.textSecondary)),
     ]);
   }
 
-  Widget cityResults(List<PlaceModel> places, Color surface, Color border) {
-    return ListView(padding: const EdgeInsets.fromLTRB(16, 10, 16, 120), children: [
-      Text(
-        locationAvailable && !cityFallbackForNearby
-            ? places.length.toString() + ' ' + countLabel() + ' within 80 km of your location'
-            : places.length.toString() + ' ' + countLabel() + ' in ' + city!,
-        style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+  Widget scopeToggle() {
+    final nearby = scope == FacilitySearchScope.nearby;
+    return Wrap(spacing: 8, runSpacing: 6, children: [
+      ChoiceChip(
+        key: const ValueKey('scope-city'),
+        selected: !nearby,
+        onSelected: (_) => showCityScope(),
+        avatar: Icon(Icons.location_city_rounded, size: 16, color: !nearby ? Colors.white : AppTokens.emerald),
+        label: Text('In ' + city!),
+        labelStyle: TextStyle(fontSize: 12, color: !nearby ? Colors.white : null),
+        selectedColor: AppTokens.emerald,
       ),
+      ChoiceChip(
+        key: const ValueKey('scope-nearby'),
+        selected: nearby,
+        onSelected: (_) => showNearbyScope(),
+        avatar: Icon(Icons.my_location_rounded, size: 16, color: nearby ? Colors.white : AppTokens.emerald),
+        label: const Text('Near me (80 km)'),
+        labelStyle: TextStyle(fontSize: 12, color: nearby ? Colors.white : null),
+        selectedColor: AppTokens.emerald,
+      ),
+    ]);
+  }
+
+  Widget cityResults(Color surface, Color border) {
+    final nearby = scope == FacilitySearchScope.nearby;
+    final noun = selected.label.toLowerCase();
+    final children = <Widget>[scopeToggle(), const SizedBox(height: 14)];
+
+    if (!nearby) {
+      final r = cityResult;
+      if (r != null) {
+        children.addAll(resultsSection(
+          r,
+          surface,
+          border,
+          headline: r.places.length.toString() + ' ' + countLabel() + ' in ' + city!,
+          subtitle: 'Inside the ' + city! + ' search area · not based on your GPS location',
+          emptyTitle: 'No mapped ' + noun + ' found in ' + city!,
+          emptyMessage: 'OpenStreetMap returned no named places inside the ' + city! +
+              ' search area. This does not mean the city has none - try "Near me" or check again later.',
+          onRetry: retryCity,
+        ));
+      }
+    } else if (loadingNearby) {
+      children.addAll([
+        const SizedBox(height: 40),
+        const Center(child: CircularProgressIndicator()),
+        const SizedBox(height: 12),
+        Center(child: Text(
+          userLat == null ? 'Getting your location…' : 'Searching near you…',
+          style: const TextStyle(fontSize: 12, color: AppTokens.textSecondary),
+        )),
+      ]);
+    } else if (locationOutcome != null && !locationOutcome!.isGranted) {
+      children.add(_EmptyState(
+        icon: Icons.location_off_rounded,
+        title: switch (locationOutcome!.failure!) {
+          LocationFailure.servicesDisabled => 'Location is turned off',
+          LocationFailure.permissionDenied => 'Location permission needed',
+          LocationFailure.permissionDeniedForever => 'Location permission is blocked',
+          LocationFailure.timeout => 'Could not get your location',
+          LocationFailure.unavailable => 'Location unavailable',
+        },
+        message: locationOutcome!.message,
+        action: TextButton.icon(
+          key: const ValueKey('retry-location'),
+          onPressed: loadNearby,
+          icon: const Icon(Icons.refresh_rounded, size: 18),
+          label: const Text('Try again'),
+        ),
+      ));
+    } else if (nearbyResult != null) {
+      children.addAll(resultsSection(
+        nearbyResult!,
+        surface,
+        border,
+        headline: nearbyResult!.places.length.toString() + ' ' + countLabel() + ' within 80 km of your GPS location',
+        subtitle: 'Sorted closest first · based on where this device is, not on the selected city ($city)',
+        emptyTitle: 'No mapped ' + noun + ' within 80 km of you',
+        emptyMessage: 'OpenStreetMap returned no named places in this radius. '
+            'This does not mean none exist - coverage varies.',
+        onRetry: loadNearby,
+      ));
+    }
+    children.addAll([const SizedBox(height: 20), faqPanel()]);
+    return ListView(padding: const EdgeInsets.fromLTRB(16, 10, 16, 120), children: children);
+  }
+
+  /// One results block: headline, data-source banner, cards or a status panel.
+  /// Failure, empty and cached states are visually and textually distinct.
+  List<Widget> resultsSection(
+    FacilitySearchResult r,
+    Color surface,
+    Color border, {
+    required String headline,
+    required String subtitle,
+    required String emptyTitle,
+    required String emptyMessage,
+    required Future<void> Function() onRetry,
+  }) {
+    final retry = TextButton.icon(
+      key: const ValueKey('retry-search'),
+      onPressed: onRetry,
+      icon: const Icon(Icons.refresh_rounded, size: 18),
+      label: const Text('Try again'),
+    );
+    if (!r.hasPlaces) {
+      final panel = switch (r.status) {
+        FacilitySearchStatus.networkError => _EmptyState(
+            icon: Icons.wifi_off_rounded,
+            title: 'Cannot reach the map data servers',
+            message: 'Check your internet connection and try again. No saved results exist for this search yet.',
+            action: retry),
+        FacilitySearchStatus.apiError => _EmptyState(
+            icon: Icons.cloud_off_rounded,
+            title: 'Map data service had a problem',
+            message: 'You appear to be online, but the OpenStreetMap servers returned an error or are busy. Try again in a moment.',
+            action: retry),
+        FacilitySearchStatus.cityGeoUnavailable => _EmptyState(
+            icon: Icons.map_outlined,
+            title: 'Search area for ' + city! + ' is not set up yet',
+            message: 'Verified map coordinates for this city have not been added, so SmartMap will not guess. '
+                'Use "Near me (80 km)" to search around your GPS location instead.'),
+        FacilitySearchStatus.unsupportedCategory => const _EmptyState(
+            icon: Icons.info_outline_rounded,
+            title: 'This category is not available',
+            message: 'Choose another facility type.'),
+        _ => _EmptyState(title: emptyTitle, message: emptyMessage),
+      };
+      return [panel];
+    }
+    return [
+      Text(headline, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
       const SizedBox(height: 5),
-      Text(locationMessage, style: const TextStyle(fontSize: 11.5, color: AppTokens.textSecondary)),
-      const SizedBox(height: 10),
+      Text(subtitle, style: const TextStyle(fontSize: 11.5, color: AppTokens.textSecondary)),
+      const SizedBox(height: 8),
+      if (r.isFromCache) cachedBanner(r),
       const Text('OpenStreetMap data · not live operating status', style: TextStyle(fontSize: 10.5, color: AppTokens.textSecondary)),
       const SizedBox(height: 10),
-      if (places.isEmpty)
-        _EmptyState(
-          title: cityLoadError != null
-              ? 'Could not load ' + selected.label.toLowerCase() + ' in ' + city!
-              : 'No mapped ' + selected.label.toLowerCase() + ' found in ' + city!,
-          message: cityLoadError ??
-              'No matching places were returned by OpenStreetMap. This does not mean the city has none.',
-        )
-      else
-        ...places.map((p) => facilityCard(p, surface, border)),
-      if (places.isNotEmpty) const Padding(padding: EdgeInsets.only(top: 4), child: Text('Map data © OpenStreetMap contributors', style: TextStyle(fontSize: 10, color: AppTokens.textSecondary))),
-      const SizedBox(height: 20),
-      faqPanel(),
-    ]);
+      ...r.places.map((p) => facilityCard(p, surface, border)),
+      const Padding(padding: EdgeInsets.only(top: 4), child: Text('Map data © OpenStreetMap contributors', style: TextStyle(fontSize: 10, color: AppTokens.textSecondary))),
+    ];
+  }
+
+  Widget cachedBanner(FacilitySearchResult r) {
+    final why = r.liveFailure == FacilitySearchStatus.apiError
+        ? 'the map data service is having problems'
+        : 'you appear to be offline';
+    final saved = r.cachedAt == null ? '' : ' (saved ' + savedLabel(r.cachedAt!) + ')';
+    return Container(
+      key: const ValueKey('cached-banner'),
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF4D6),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(children: [
+        const Icon(Icons.history_rounded, size: 18, color: Color(0xFF8A6D00)),
+        const SizedBox(width: 8),
+        Expanded(child: Text(
+          'Showing saved results' + saved + ' because ' + why + '. They may be out of date.',
+          style: const TextStyle(fontSize: 11.5, color: Color(0xFF5C4A00)),
+        )),
+      ]),
+    );
+  }
+
+  String savedLabel(DateTime t) {
+    final d = DateTime.now().difference(t);
+    if (d.inMinutes < 1) return 'just now';
+    if (d.inHours < 1) return d.inMinutes.toString() + ' min ago';
+    if (d.inDays < 1) return d.inHours.toString() + ' h ago';
+    return d.inDays.toString() + ' d ago';
   }
 
   Widget facilityCard(PlaceModel p, Color surface, Color border) {
@@ -394,7 +538,7 @@ class _CityFirstEssentialsFlowState extends ConsumerState<_CityFirstEssentialsFl
         ]),
         const SizedBox(height: 11),
         _FacilityInfo(icon: Icons.place_outlined, text: p.address.isEmpty ? 'Address not listed' : p.address),
-        if (locationAvailable && userLat != null && userLng != null) ...[
+        if (scope == FacilitySearchScope.nearby && userLat != null && userLng != null) ...[
           const SizedBox(height: 6),
           _FacilityInfo(icon: Icons.near_me_outlined, text: distanceText(OsmFacilitiesService.distanceKm(userLat!, userLng!, p.latitude, p.longitude))),
         ],
@@ -535,10 +679,17 @@ String _dateOnly(String value) {
 }
 
 class _EmptyState extends StatelessWidget {
-  const _EmptyState({required this.title, required this.message});
+  const _EmptyState({
+    required this.title,
+    required this.message,
+    this.icon = Icons.info_outline_rounded,
+    this.action,
+  });
 
   final String title;
   final String message;
+  final IconData icon;
+  final Widget? action;
 
   @override
   Widget build(BuildContext context) {
@@ -548,8 +699,7 @@ class _EmptyState extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.info_outline_rounded,
-                size: 36, color: AppTokens.textSecondary),
+            Icon(icon, size: 36, color: AppTokens.textSecondary),
             const SizedBox(height: 12),
             Text(
               title,
@@ -566,6 +716,7 @@ class _EmptyState extends StatelessWidget {
                 color: AppTokens.textSecondary,
               ),
             ),
+            if (action != null) ...[const SizedBox(height: 10), action!],
           ],
         ),
       ),

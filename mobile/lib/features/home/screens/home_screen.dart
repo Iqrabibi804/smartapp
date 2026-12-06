@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show SystemNavigator;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../core/constants/app_colors.dart';
@@ -29,6 +30,7 @@ import '../../places/screens/facility_finder_screen.dart';
 import '../../places/screens/restaurants_screen.dart';
 import '../../places/screens/stays_screen.dart';
 import '../../places/screens/complaints_screen.dart';
+import '../../settings/screens/settings_screen.dart';
 import '../../trips/screens/journey_readiness_screen.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
@@ -40,6 +42,7 @@ class HomeScreen extends ConsumerStatefulWidget {
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
   int _tabIndex = 0;
+  DateTime? _lastBackPress;
 
   static const List<({String en, String ur, IconData icon, IconData active})>
       _tabs = [
@@ -133,7 +136,32 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
     return Scaffold(
       backgroundColor: AppTokens.dashboardBg,
-      body: SafeArea(child: shell),
+      body: SafeArea(
+        child: PopScope(
+          canPop: false,
+          onPopInvokedWithResult: (didPop, _) {
+            if (didPop) return;
+            if (_tabIndex != 0) {
+              setState(() => _tabIndex = 0);
+              return;
+            }
+            final now = DateTime.now();
+            final last = _lastBackPress;
+            if (last == null || now.difference(last) > const Duration(seconds: 2)) {
+              _lastBackPress = now;
+              ScaffoldMessenger.of(context)
+                ..hideCurrentSnackBar()
+                ..showSnackBar(SnackBar(
+                  content: Text(isUrdu ? 'باہر نکلنے کے لیے دوبارہ بیک دبائیں' : 'Press back again to exit'),
+                  duration: const Duration(seconds: 2),
+                ));
+              return;
+            }
+            SystemNavigator.pop();
+          },
+          child: shell,
+        ),
+      ),
       floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
       floatingActionButton: _tabIndex == 3
           ? null
@@ -250,7 +278,7 @@ class _TopBar extends ConsumerWidget {
                   size: 20, color: AppTokens.success),
               visualDensity: VisualDensity.compact,
               padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+              constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
             ),
           ),
           const SizedBox(width: 4),
@@ -2701,6 +2729,18 @@ class _ProfileTabPlaceholder extends ConsumerWidget {
         ),
 
         const SizedBox(height: 24),
+
+        _dashboardTile(
+          context: context,
+          icon: Icons.settings_outlined,
+          color: const Color(0xFF475569),
+          title: 'Settings, privacy & account',
+          subtitle: 'Privacy policy, terms, blocked users, delete account',
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => const SettingsScreen()),
+          ),
+        ),
+        const SizedBox(height: 12),
 
         // ── Log Out Button ──
         ElevatedButton.icon(

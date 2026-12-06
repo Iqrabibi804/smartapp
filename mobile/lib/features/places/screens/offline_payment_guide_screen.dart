@@ -4,7 +4,6 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/constants/app_colors.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/localization/app_language.dart';
-import 'cnic_verification_screen.dart';
 
 class OfflinePaymentGuideScreen extends ConsumerStatefulWidget {
   const OfflinePaymentGuideScreen({super.key});
@@ -549,27 +548,6 @@ class _OfflinePaymentGuideScreenState extends ConsumerState<OfflinePaymentGuideS
           cardBgColor: cardBgColor,
         ),
 
-        const SizedBox(height: 20),
-
-        // CNIC Verification Button
-        SizedBox(
-          width: double.infinity,
-          child: ElevatedButton.icon(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFE65F2B),
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(vertical: 14),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-            ),
-            onPressed: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const CnicVerificationScreen()),
-              );
-            },
-            icon: const Icon(Icons.badge_rounded),
-            label: Text(AppStrings.tr('cnic_verify_button', lang), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-          ),
-        ),
       ],
     );
   }

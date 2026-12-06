@@ -1,0 +1,53 @@
+# Terms of Use
+
+Last updated: 5 December 2026
+
+By using SmartMap Punjab you agree to these terms. If you do not agree, please do not use the app.
+
+## 1. What the app is
+
+SmartMap Punjab is an independent guide. It is not affiliated with any government department. Information about places, prices, opening hours and facilities may be incomplete or out of date. Facility data from OpenStreetMap is community-contributed map data, not a live or verified status. Always confirm important details, especially for medical, police and emergency needs, by calling the place or the official emergency numbers.
+
+## 2. Emergencies
+
+The app is not an emergency service. In an emergency, call the official emergency number directly. Do not rely on the app to reach help.
+
+## 3. Your account
+
+You are responsible for your account and for keeping your password private. Provide accurate information. You can delete your account at any time from Profile & settings.
+
+## 4. Content you post
+
+You are responsible for reviews, listings and other content you submit. You must not post content that is:
+
+- Abusive, hateful, threatening or harassing.
+- Sexually explicit, violent or promotes illegal activity.
+- False, misleading, or a fake review (including reviews of your own business or a competitor).
+- Spam, advertising, or contains private information about others.
+- Something you do not have the right to share.
+
+You keep ownership of your content and give us permission to display it in the app for as long as it stays posted.
+
+## 5. Reporting and blocking
+
+You can report any review using the report option on it, and you can block a user so their reviews are hidden from you. We review reports and may remove content, hide it while it is checked, or suspend or remove accounts that break these terms. We aim to act on reports promptly but cannot promise a specific time.
+
+## 6. Business listings
+
+Business listings are checked before they are published, but we do not endorse any business. Listing owners are responsible for the accuracy of their listings.
+
+## 7. Acceptable use
+
+Do not misuse the app: no scraping, attacking or overloading the service, no attempts to access other people's accounts, and no use that breaks the law.
+
+## 8. Availability and changes
+
+We may change, suspend or stop features at any time. Some features need an internet connection. We may update these terms and will update the date above.
+
+## 9. Limitation of liability
+
+The app is provided as is. To the extent allowed by law, we are not liable for loss or harm resulting from reliance on information in the app or from it being unavailable.
+
+## 10. Contact
+
+Questions, reports or requests: {{SUPPORT_EMAIL}}

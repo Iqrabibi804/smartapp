@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/services/api_client.dart';
 import '../../home/screens/home_screen.dart';
 import '../services/auth_providers.dart';
+import '../../settings/widgets/terms_notice.dart';
 
 class RegisterScreen extends ConsumerStatefulWidget {
   const RegisterScreen({super.key});
@@ -113,6 +114,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                         )
                       : const Text('Sign Up'),
                 ),
+                const SizedBox(height: 12),
+                const TermsNotice(action: 'signing up'),
                 const SizedBox(height: 24),
               ],
             ),

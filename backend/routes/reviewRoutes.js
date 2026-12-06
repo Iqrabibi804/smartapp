@@ -1,27 +1,13 @@
 const express = require('express');
 const Review = require('../models/Review');
 const Place = require('../models/Place');
+const { recalculatePlaceRating } = require('../services/ratingService');
 const Business = require('../models/Business');
 const asyncHandler = require('../utils/asyncHandler');
 const { protect } = require('../middleware/auth');
 const { ApiError } = require('../middleware/errorHandler');
 
 const router = express.Router();
-
-async function recalculatePlaceRating(placeId) {
-  const stats = await Review.aggregate([
-    { $match: { placeId, status: 'approved' } },
-    { $group: { _id: '$placeId', avgRating: { $avg: '$rating' }, count: { $sum: 1 } } },
-  ]);
-
-  const avgRating = stats[0]?.avgRating || 0;
-  const count = stats[0]?.count || 0;
-
-  await Place.findByIdAndUpdate(placeId, {
-    rating: Math.round(avgRating * 10) / 10,
-    reviewCount: count,
-  });
-}
 
 router.get(
   '/places/:placeId/reviews',
@@ -110,9 +96,21 @@ router.post(
     const review = await Review.findById(req.params.id);
     if (!review) throw new ApiError(404, 'Review not found.');
 
-    review.reportCount += 1;
-    review.status = 'reported';
-    await review.save();
+    if (String(review.userId) === String(req.user._id)) {
+      throw new ApiError(400, 'You cannot report your own review.');
+    }
+    // One report per user, so a single person cannot inflate the count.
+    const alreadyReported = (review.reportedBy || []).some(
+      (id) => String(id) === String(req.user._id)
+    );
+    if (!alreadyReported) {
+      review.reportedBy.push(req.user._id);
+      review.reportCount += 1;
+      // Hidden from the public list until an admin reviews it.
+      review.status = 'reported';
+      await review.save();
+      await recalculatePlaceRating(review.placeId);
+    }
 
     res.json({ success: true, message: 'Review reported. An admin will review it.' });
   })

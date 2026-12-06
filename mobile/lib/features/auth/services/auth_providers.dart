@@ -56,6 +56,12 @@ class AuthController extends StateNotifier<AsyncValue<UserModel?>> {
     }
   }
 
+  /// Throws (and keeps the session) when the server refuses, e.g. wrong password.
+  Future<void> deleteAccount(String password) async {
+    await _authService.deleteAccount(password: password);
+    state = const AsyncValue.data(null);
+  }
+
   Future<void> logout() async {
     await _authService.logout();
     state = const AsyncValue.data(null);
